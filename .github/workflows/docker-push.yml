@@ -34,6 +34,16 @@ jobs:
       - name: Checkout codebase
         uses: actions/checkout@v5
 
+      - name: Show build context
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          echo "event: ${GITHUB_EVENT_NAME}"
+          echo "ref: ${GITHUB_REF}"
+          echo "sha: ${GITHUB_SHA}"
+          echo "image: ${IMAGE}"
+          echo "input tag: '${INPUT_TAG:-<empty>}'"
+
       - name: Setup QEMU
         uses: docker/setup-qemu-action@v3
 
@@ -54,6 +64,9 @@ jobs:
           INPUT_TAG: ${{ github.event.inputs.tag }}
         run: |
           set -euo pipefail
+
+          echo "event: ${GITHUB_EVENT_NAME}"
+          echo "input tag: '${INPUT_TAG:-<empty>}'"
 
           if [[ -n "$INPUT_TAG" ]]; then
             version="$INPUT_TAG"
@@ -97,6 +110,11 @@ jobs:
         run: |
           set -euo pipefail
 
+          echo "event: ${GITHUB_EVENT_NAME}"
+          echo "image: $IMAGE"
+          echo "version: $VERSION"
+          echo "input tag: '${INPUT_TAG:-<empty>}'"
+
           if [[ -n "$INPUT_TAG" ]]; then
             echo "user tag provided: force push $IMAGE:$VERSION"
             push=true
@@ -130,9 +148,20 @@ jobs:
             args+=(--output "type=cacheonly")
           fi
 
+          echo "platforms: linux/386,linux/amd64,linux/arm/v6,linux/arm/v7,linux/arm64"
           echo "version: $VERSION"
           echo "push: ${PUSH:-false}"
-          echo "args: ${args[*]}"
+          echo "starting docker buildx build..."
+
+          set +e
           docker buildx build "${args[@]}" \
             --build-arg TAG="$VERSION" \
             --file Dockerfile .
+          rc=$?
+          set -e
+
+          echo "docker buildx build exit code: $rc"
+          echo "version: $VERSION"
+          echo "push: ${PUSH:-false}"
+          echo "args: ${args[*]}"
+          exit "$rc"
