@@ -7,6 +7,11 @@ on:
         description: "v2ray-core release tag (e.g. v5.57.2). Empty: auto-select the newest release / pre-release."
         required: false
         type: string
+      update_latest:
+        description: "When a tag is provided, also overwrite the Docker Hub 'latest' tag with this build"
+        required: false
+        default: false
+        type: boolean
   push:
     paths:
       - "Dockerfile"
@@ -107,6 +112,7 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.version }}
           INPUT_TAG: ${{ github.event.inputs.tag }}
+          UPDATE_LATEST: ${{ github.event.inputs.update_latest }}
         run: |
           set -euo pipefail
 
@@ -114,35 +120,52 @@ jobs:
           echo "image: $IMAGE"
           echo "version: $VERSION"
           echo "input tag: '${INPUT_TAG:-<empty>}'"
+          echo "update latest: '${UPDATE_LATEST:-false}'"
+
+          push_version=false
+          push_latest=false
 
           if [[ -n "$INPUT_TAG" ]]; then
             echo "user tag provided: force push $IMAGE:$VERSION"
-            push=true
+            push_version=true
+            if [[ "$UPDATE_LATEST" == "true" ]]; then
+              echo "also overwrite latest"
+              push_latest=true
+            fi
           elif docker manifest inspect "$IMAGE:$VERSION" >/dev/null 2>&1; then
             echo "tag $VERSION already exists on Docker Hub: build only, no push"
-            push=false
           else
-            echo "tag $VERSION not found on Docker Hub: will push"
+            echo "tag $VERSION not found on Docker Hub: will push and update latest"
+            push_version=true
+            push_latest=true
+          fi
+
+          push=false
+          if [[ "$push_version" == "true" || "$push_latest" == "true" ]]; then
             push=true
           fi
+
           echo "push=$push" >> "$GITHUB_OUTPUT"
+          echo "push_version=$push_version" >> "$GITHUB_OUTPUT"
+          echo "push_latest=$push_latest" >> "$GITHUB_OUTPUT"
 
       - name: Build image
         env:
           VERSION: ${{ steps.version.outputs.version }}
           PUSH: ${{ steps.push.outputs.push }}
-          INPUT_TAG: ${{ github.event.inputs.tag }}
+          PUSH_VERSION: ${{ steps.push.outputs.push_version }}
+          PUSH_LATEST: ${{ steps.push.outputs.push_latest }}
         run: |
           set -euo pipefail
 
           args=(--platform linux/386,linux/amd64,linux/arm/v6,linux/arm/v7,linux/arm64)
-          args+=(--tag "$IMAGE:$VERSION")
-
+          if [[ "$PUSH_VERSION" == "true" ]]; then
+            args+=(--tag "$IMAGE:$VERSION")
+          fi
+          if [[ "$PUSH_LATEST" == "true" ]]; then
+            args+=(--tag "$IMAGE:latest")
+          fi
           if [[ "$PUSH" == "true" ]]; then
-            # 用户指定 tag 时只推该 tag；自动模式下同时更新 latest。
-            if [[ -z "$INPUT_TAG" ]]; then
-              args+=(--tag "$IMAGE:latest")
-            fi
             args+=(--output "type=image,push=true")
           else
             args+=(--output "type=cacheonly")
@@ -151,6 +174,8 @@ jobs:
           echo "platforms: linux/386,linux/amd64,linux/arm/v6,linux/arm/v7,linux/arm64"
           echo "version: $VERSION"
           echo "push: ${PUSH:-false}"
+          echo "push version: ${PUSH_VERSION:-false}"
+          echo "push latest: ${PUSH_LATEST:-false}"
           echo "starting docker buildx build..."
 
           set +e
