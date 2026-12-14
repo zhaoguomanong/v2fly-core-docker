@@ -122,12 +122,12 @@ jobs:
           echo "input tag: '${INPUT_TAG:-<empty>}'"
           echo "update latest: '${UPDATE_LATEST:-false}'"
 
-          push_version=false
+          push_tag=false
           push_latest=false
 
           if [[ -n "$INPUT_TAG" ]]; then
             echo "user tag provided: force push $IMAGE:$VERSION"
-            push_version=true
+            push_tag=true
             if [[ "$UPDATE_LATEST" == "true" ]]; then
               echo "also overwrite latest"
               push_latest=true
@@ -136,36 +136,33 @@ jobs:
             echo "tag $VERSION already exists on Docker Hub: build only, no push"
           else
             echo "tag $VERSION not found on Docker Hub: will push and update latest"
-            push_version=true
+            push_tag=true
             push_latest=true
           fi
 
-          push=false
-          if [[ "$push_version" == "true" || "$push_latest" == "true" ]]; then
-            push=true
-          fi
-
-          echo "push=$push" >> "$GITHUB_OUTPUT"
-          echo "push_version=$push_version" >> "$GITHUB_OUTPUT"
+          echo "push_tag=$push_tag" >> "$GITHUB_OUTPUT"
           echo "push_latest=$push_latest" >> "$GITHUB_OUTPUT"
 
       - name: Build image
         env:
           VERSION: ${{ steps.version.outputs.version }}
-          PUSH: ${{ steps.push.outputs.push }}
-          PUSH_VERSION: ${{ steps.push.outputs.push_version }}
+          PUSH_TAG: ${{ steps.push.outputs.push_tag }}
           PUSH_LATEST: ${{ steps.push.outputs.push_latest }}
         run: |
           set -euo pipefail
 
+          push=false
+
           args=(--platform linux/386,linux/amd64,linux/arm/v6,linux/arm/v7,linux/arm64)
-          if [[ "$PUSH_VERSION" == "true" ]]; then
+          if [[ "$PUSH_TAG" == "true" ]]; then
             args+=(--tag "$IMAGE:$VERSION")
+            push=true
           fi
           if [[ "$PUSH_LATEST" == "true" ]]; then
             args+=(--tag "$IMAGE:latest")
+            push=true
           fi
-          if [[ "$PUSH" == "true" ]]; then
+          if [[ "$push" == "true" ]]; then
             args+=(--output "type=image,push=true")
           else
             args+=(--output "type=cacheonly")
@@ -173,8 +170,7 @@ jobs:
 
           echo "platforms: linux/386,linux/amd64,linux/arm/v6,linux/arm/v7,linux/arm64"
           echo "version: $VERSION"
-          echo "push: ${PUSH:-false}"
-          echo "push version: ${PUSH_VERSION:-false}"
+          echo "push tag: ${PUSH_TAG:-false}"
           echo "push latest: ${PUSH_LATEST:-false}"
           echo "starting docker buildx build..."
 
@@ -187,6 +183,7 @@ jobs:
 
           echo "docker buildx build exit code: $rc"
           echo "version: $VERSION"
-          echo "push: ${PUSH:-false}"
+          echo "push tag: ${PUSH_TAG:-false}"
+          echo "push latest: ${PUSH_LATEST:-false}"
           echo "args: ${args[*]}"
           exit "$rc"
