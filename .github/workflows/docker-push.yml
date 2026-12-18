@@ -28,6 +28,12 @@ on:
 permissions:
   contents: read
 
+# 非手动触发（push / schedule / pull_request）：同一时间只跑一个，新任务直接取消旧的；
+# 手动触发单独成组，不会被自动任务取消，也不会去取消别的任务
+concurrency:
+  group: docker-push-${{ github.event_name == 'workflow_dispatch' && 'manual' || 'auto' }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+
 env:
   IMAGE: zhaoguomanong/v2fly-core
 
