@@ -13,9 +13,8 @@ on:
         default: false
         type: boolean
   push:
-    paths:
-      - "Dockerfile"
-      - ".github/workflows/docker-push.yml"
+    branches:
+      - master
   pull_request:
     types: [opened, synchronize, reopened]
     paths:
